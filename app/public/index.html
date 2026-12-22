@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E-Commerce - Token Authentication | Jennifer Torres</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2433; --mut:#6b7385; --acc:#2f5bd3; --ok:#1f8a4c; --bad:#c23b3b; --warn:#c98a12; --line:#e3e6ec; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+  header { background:var(--ink); color:#fff; padding:14px 22px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .op { display:flex; gap:8px; align-items:center; font-size:13px; }
+  nav { display:flex; gap:4px; padding:10px 22px 0; border-bottom:1px solid var(--line); background:#fff; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:10px 14px; cursor:pointer; font-size:14px; color:var(--mut); border-bottom:2px solid transparent; }
+  nav button.on { color:var(--acc); border-color:var(--acc); font-weight:600; }
+  main { padding:18px 22px; }
+  section { display:none; } section.on { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--mut); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
+  tr.inactive td { color:#aaa; text-decoration:line-through; }
+  input, select { padding:7px 8px; border:1px solid #cdd2db; border-radius:6px; font-size:13px; }
+  button.b { padding:7px 12px; border-radius:6px; border:1px solid var(--acc); background:var(--acc); color:#fff; cursor:pointer; font-size:13px; }
+  button.s { background:#fff; color:var(--acc); }
+  button.r { background:var(--bad); border-color:var(--bad); }
+  button.g { background:var(--ok); border-color:var(--ok); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  pre { background:#111827; color:#d1e7ff; padding:12px; border-radius:6px; font-size:12px; max-height:380px; overflow:auto; white-space:pre-wrap; margin:0; }
+  .msg { padding:10px 12px; border-radius:6px; margin-top:10px; font-size:13px; white-space:pre-wrap; }
+  .msg.ok { background:#e6f5ec; color:var(--ok); } .msg.bad { background:#fbeaea; color:var(--bad); }
+  .state { display:inline-block; padding:6px 14px; border-radius:20px; font-weight:700; font-size:16px; color:#fff; }
+  .CLOSED { background:var(--ok); } .OPEN { background:var(--bad); } .HALF-OPEN { background:var(--warn); }
+  .pill { padding:2px 8px; border-radius:10px; font-size:11px; background:#eef1f7; }
+  .muted { color:var(--mut); font-size:12px; }
+  /* ---- Authentication UI ---- */
+  #authBox img { width:30px; height:30px; border-radius:50%; vertical-align:middle; }
+  #authBox .who { line-height:1.2; } #authBox .who small { color:#aab; display:block; }
+  .prov { padding:6px 10px; border-radius:6px; border:1px solid #556; background:#fff; color:var(--ink); cursor:pointer; font-size:12px; font-weight:600; }
+  .prov[disabled] { opacity:.45; cursor:not-allowed; }
+  .role { padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700; background:#3b4660; color:#fff; }
+  .role.ADMIN { background:var(--bad); } .role.VENDEDOR { background:var(--ok); } .role.INVITADO { background:var(--warn); }
+  .jwt { font-family:ui-monospace, Consolas, monospace; font-size:12px; word-break:break-all; background:#111827; padding:12px; border-radius:6px; }
+  .jwt .h { color:#fb7185; } .jwt .p { color:#c084fc; } .jwt .s { color:#38bdf8; } .jwt .d { color:#fff; }
+  .banner { margin:12px 22px 0; }
+  button.b[disabled] { opacity:.45; cursor:not-allowed; }
+  .st { font-weight:700; } .st.c2 { color:var(--ok); } .st.c4 { color:var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>E-Commerce PostgreSQL · SOLID, Patterns, ACID and Token Authentication <span class="muted" style="color:#aab">— Jennifer Torres Moreta</span></h1>
+  <div class="op" id="authBox">…</div>
+</header>
+<nav id="tabs">
+  <button data-t="productos" class="on">Products (CRUD)</button>
+  <button data-t="compra">Purchase (Transaction)</button>
+  <button data-t="pedidos">Orders</button>
+  <button data-t="circuit">Circuit Breaker</button>
+  <button data-t="eventos">Observer / Audit</button>
+  <button data-t="logs">Server logs</button>
+  <button data-t="auth">Authentication (OAuth · JWT · Auth0)</button>
+</nav>
+<div id="banner" class="banner"></div>
+<main>
+<!-- PRODUCTS -->
+<section id="productos" class="on">
+  <div class="card">
+    <h2 id="fTitle">Register product</h2>
+    <div class="row">
+      <input type="hidden" id="pId">
+      <input id="pName" placeholder="Name" style="width:200px">
+      <input id="pPrice" type="number" step="0.01" placeholder="Price" style="width:100px">
+      <input id="pStock" type="number" placeholder="Stock" style="width:80px">
+      <input id="pSku" placeholder="SKU" style="width:130px">
+      <select id="pCat"></select>
+      <input id="pDesc" placeholder="Description" style="width:220px">
+      <button class="b" onclick="saveProduct()">Save</button>
+      <button class="b s" onclick="clearForm()">Clear</button>
+    </div>
+    <div id="pMsg"></div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Products</h2>
+      <label class="muted"><input type="checkbox" id="showAll" onchange="loadProducts()"> show deleted (logical)</label></div>
+    <table><thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>SKU</th><th>Status</th><th></th></tr></thead><tbody id="pBody"></tbody></table>
+  </div>
+</section>
+
+<!-- PURCHASE -->
+<section id="compra">
+  <div class="grid">
+  <div class="card">
+    <h2>Purchase, items and payment (one transaction)</h2>
+    <div class="row">Customer <select id="cCust"></select></div>
+    <div id="lines"></div>
+    <div class="row"><button class="b s" onclick="addLine()">+ product</button></div>
+    <div class="row">Payment method <select id="cMethod"></select></div>
+    <div class="row"><label><input type="checkbox" id="cErr"> <b style="color:var(--bad)">Simulate error</b> after reducing the inventory (ROLLBACK)</label></div>
+    <div class="row">Hold lock (concurrency demo) <input id="cDelay" type="number" value="0" min="0" step="1000" style="width:90px"> ms <span class="muted">e.g. 5000 to test with two tabs</span></div>
+    <div class="row"><button class="b g" onclick="buy()">Run purchase</button></div>
+    <div id="cMsg"></div>
+  </div>
+  <div class="card">
+    <h2>Database state (before / after)</h2>
+    <button class="b s" onclick="snapshot()">Query counts and stock</button>
+    <pre id="snap" style="margin-top:10px">—</pre>
+  </div>
+  </div>
+</section>
+
+<!-- ORDERS -->
+<section id="pedidos">
+  <div class="card"><h2>Orders (most recent first)</h2>
+    <table><thead><tr><th>#</th><th>Customer</th><th>Status</th><th>Total</th><th>Items</th><th>Payment</th><th>Date</th></tr></thead><tbody id="oBody"></tbody></table>
+  </div>
+</section>
+
+<!-- CIRCUIT -->
+<section id="circuit">
+  <div class="grid">
+    <div class="card">
+      <h2>Circuit Breaker state</h2>
+      <div class="row"><span id="cbState" class="state CLOSED">CLOSED</span> <span id="cbInfo" class="muted"></span></div>
+      <div class="row">
+        <button class="b" onclick="probe()">Trial call to the payment service</button>
+        <button class="b s" onclick="cbReset()">Manual reset</button>
+      </div>
+      <h2 style="margin-top:14px">External service (LegacyPay)</h2>
+      <div class="row"><span id="extState" class="pill">—</span>
+        <button class="b r" onclick="extMode('fail')">Make it fail</button>
+        <button class="b g" onclick="extMode('ok')">Recover</button>
+        <button class="b s" onclick="extMode('slow')">Slow (timeout)</button></div>
+      <div id="cbMsg"></div>
+    </div>
+    <div class="card"><h2>Transition history</h2><pre id="cbHist">—</pre></div>
+  </div>
+</section>
+
+<!-- EVENTS -->
+<section id="eventos">
+  <div class="grid">
+    <div class="card"><h2>Events received by the observers</h2><pre id="evList">—</pre></div>
+    <div class="card"><h2>audit_log table (Proxy + AuditObserver)</h2><pre id="auList">—</pre></div>
+  </div>
+</section>
+
+<!-- LOGS -->
+<section id="logs">
+  <div class="card"><div class="row"><h2 style="margin:0">Server logs</h2><button class="b s" onclick="loadLogs()">Refresh</button></div><pre id="logList" style="max-height:600px">—</pre></div>
+</section>
+
+<!-- AUTHENTICATION -->
+<section id="auth">
+  <div class="grid">
+    <div class="card">
+      <h2>Session and user profile</h2>
+      <div id="profileBox" class="muted">Not signed in. Use the Google, GitHub or Auth0 buttons at the top right.</div>
+      <h2 style="margin-top:14px">Provider evidence (callback, tokens, ID token claims)</h2>
+      <pre id="evidence">—</pre>
+    </div>
+    <div class="card">
+      <h2>Current access token (sent as <code>Authorization: Bearer</code>)</h2>
+      <div class="row">
+        Source: <select id="tokSource" onchange="switchTokenSource()"><option value="local">Local JWT (HS256, issued by this API)</option><option value="auth0">Auth0 access token (RS256)</option></select>
+      </div>
+      <div class="row">
+        <button class="b" onclick="getLocalToken().then(renderToken)">New local JWT</button>
+        <button class="b s" onclick="getLocalToken(15).then(renderToken)">Short-lived JWT (15 s)</button>
+        <button class="b g" onclick="verifyOnServer()">Verify on server</button>
+        <button class="b s" onclick="copyToken()">Copy (Postman)</button>
+      </div>
+      <div id="tokRaw" class="jwt">—</div>
+      <div class="grid" style="margin-top:10px">
+        <div><b>Header</b><pre id="tokHeader">—</pre></div>
+        <div><b>Payload</b><pre id="tokPayload">—</pre></div>
+      </div>
+      <table style="margin-top:10px"><thead><tr><th>Claim</th><th>Value</th><th>Meaning</th></tr></thead><tbody id="tokClaims"></tbody></table>
+      <pre id="tokVerify" style="margin-top:10px">Decoding is not validation: press "Verify on server" to check signature, exp, iss and aud.</pre>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Security tests against protected resources (backend authorization)</h2>
+    <div class="row">Endpoint
+      <select id="tEndpoint">
+        <option value="GET /api/pedidos">GET /api/pedidos (read:orders)</option>
+        <option value="GET /api/clientes">GET /api/clientes (read:customers)</option>
+        <option value="POST /api/compras">POST /api/compras (create:orders) — creates a real order</option>
+        <option value="GET /api/sistema/auditoria">GET /api/sistema/auditoria (read:audit)</option>
+        <option value="GET /api/perfil">GET /api/perfil (any authenticated user)</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="b s" onclick="runTest('none')">1. Without token</button>
+      <button class="b g" onclick="runTest('valid')">2. Valid token</button>
+      <button class="b r" onclick="runTest('invalid')">3. Invalid token</button>
+      <button class="b r" onclick="runTest('modified')">4. Modified token (role → ADMIN)</button>
+      <button class="b r" onclick="runTest('expired')">5. Expired token</button>
+      <button class="b r" id="btnRevoked" onclick="runTest('revoked')" disabled>6. Token from before logout</button>
+    </div>
+    <p class="muted">An authenticated user without the permission (e.g. role INVITADO) receives <b>403</b>. Sign in with a user that has role INVITADO to reproduce it, or run <code>npm run test:auth</code>.</p>
+    <pre id="tResult">—</pre>
+    <table style="margin-top:10px"><thead><tr><th>Time</th><th>Scenario</th><th>Request</th><th>Status</th><th>Code</th></tr></thead><tbody id="tHistory"></tbody></table>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let products = [];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- AUTHENTICATION STATE ----------
+// The access token lives only in memory (not localStorage) to reduce XSS exposure.
+// The HttpOnly session cookie is used ONLY by /auth/* to obtain a fresh token.
+let token = null;        // current bearer token
+let tokenSource = 'local';
+let me = null;           // /auth/me response
+let providers = {};
+
+async function api(url, opts = {}, retry = true) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const r = await fetch(url, { ...opts, headers });
+  const j = await r.json().catch(() => ({}));
+  // Local JWT expired while the session is still open: obtain a new one once and retry
+  if (r.status === 401 && retry && me && tokenSource === 'local' && j.code === 'TOKEN_EXPIRED') {
+    await getLocalToken(); return api(url, opts, false);
+  }
+  return { ok: r.ok, status: r.status, data: j };
+}
+const deniedText = (r) => `${r.status} ${r.data.code || ''}: ${r.data.error || ''}${r.status === 401 ? ' — sign in first' : ''}`;
+const msg = (el, ok, text) => { $(el).innerHTML = `<div class="msg ${ok ? 'ok' : 'bad'}">${text}</div>`; };
+
+document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.remove('on'));
+  document.querySelectorAll('section').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on'); $(b.dataset.t).classList.add('on'); refresh(b.dataset.t);
+});
+function refresh(t) {
+  if (t === 'productos') loadProducts();
+  if (t === 'pedidos') loadOrders();
+  if (t === 'circuit') loadCircuit();
+  if (t === 'eventos') loadEvents();
+  if (t === 'logs') loadLogs();
+  if (t === 'compra') { loadProducts(); snapshot(); loadMeta(); }
+  if (t === 'auth') renderAuthTab();
+}
+
+// ---------- PRODUCTS ----------
+async function loadProducts() {
+  const r = await api('/api/productos' + ($('showAll').checked ? '?todos=true' : ''));
+  products = r.data;
+  $('pBody').innerHTML = products.map((p) => `<tr class="${p.is_active ? '' : 'inactive'}"><td>${p.product_id}</td><td>${p.name}</td><td>${p.category || ''}</td><td>${p.price}</td><td>${p.stock_qty}</td><td>${p.sku || ''}</td><td>${p.is_active ? 'active' : 'deleted'}</td>
+   <td>${p.is_active ? `<button class="b s" onclick="edit(${p.product_id})">Edit</button> <button class="b r" onclick="del(${p.product_id})">Delete</button> <button class="b s" onclick="del(${p.product_id},true)">Physical</button>` : `<button class="b s" onclick="restore(${p.product_id})">Restore</button>`}</td></tr>`).join('');
+  document.querySelectorAll('.lineProd').forEach(fillProdSelect);
+}
+async function loadCats() {
+  const r = await api('/api/productos/categorias');
+  $('pCat').innerHTML = '<option value="">(category)</option>' + r.data.map((c) => `<option value="${c.category_id}">${c.name}</option>`).join('');
+}
+function edit(id) {
+  const p = products.find((x) => x.product_id === id);
+  $('pId').value = id; $('pName').value = p.name; $('pPrice').value = p.price; $('pStock').value = p.stock_qty;
+  $('pSku').value = p.sku || ''; $('pCat').value = p.category_id || ''; $('pDesc').value = p.description || '';
+  $('fTitle').textContent = `Edit product #${id}`;
+}
+function clearForm() { ['pId','pName','pPrice','pStock','pSku','pDesc'].forEach((i) => $(i).value = ''); $('pCat').value=''; $('fTitle').textContent = 'Register product'; }
+async function saveProduct() {
+  const body = { name: $('pName').value, price: $('pPrice').value, stock_qty: $('pStock').value, sku: $('pSku').value || null,
+    category_id: $('pCat').value ? Number($('pCat').value) : null, description: $('pDesc').value };
+  const id = $('pId').value;
+  const r = await api('/api/productos' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+  msg('pMsg', r.ok, r.ok ? `Product #${r.data.product_id} ${id ? 'updated' : 'registered'}` : `[${r.status} ${r.data.code || ''}] ${r.data.error} ${JSON.stringify(r.data.errors || '')}`);
+  if (r.ok) clearForm(); loadProducts();
+}
+async function del(id, fisica) {
+  const r = await api(`/api/productos/${id}${fisica ? '?fisica=true' : ''}`, { method: 'DELETE' });
+  msg('pMsg', r.ok, r.ok ? `Product #${id}: ${r.data.deleted === 'physical' ? 'PHYSICAL' : 'LOGICAL (is_active=false)'} deletion` : `Could not delete: ${r.data.error}`);
+  loadProducts();
+}
+async function restore(id) {
+  const r = await api('/api/productos/' + id, { method: 'PUT', body: JSON.stringify({ is_active: true }) });
+  if (!r.ok) msg('pMsg', false, deniedText(r));
+  loadProducts();
+}
+
+// ---------- PURCHASE ----------
+function fillProdSelect(sel) {
+  const v = sel.value;
+  sel.innerHTML = products.filter((p) => p.is_active).map((p) => `<option value="${p.product_id}">#${p.product_id} ${p.name} ($${p.price}, stock ${p.stock_qty})</option>`).join('');
+  if (v) sel.value = v;
+}
+function addLine() {
+  const d = document.createElement('div'); d.className = 'row';
+  d.innerHTML = `Product <select class="lineProd"></select> Qty. <input class="lineQty" type="number" value="1" style="width:70px"> <button class="b s" onclick="this.parentNode.remove()">x</button>`;
+  $('lines').appendChild(d); fillProdSelect(d.querySelector('select'));
+}
+async function loadMeta() {
+  const c = await api('/api/clientes');
+  if (!c.ok) { $('cCust').innerHTML = `<option value="">(${esc(deniedText(c))})</option>`; }
+  else $('cCust').innerHTML = c.data.map((x) => `<option value="${x.customer_id}">#${x.customer_id} ${x.first_name} ${x.last_name}</option>`).join('');
+  const m = await api('/api/sistema/meta');
+  $('cMethod').innerHTML = m.data.metodosPago.map((x) => `<option>${x}</option>`).join('');
+}
+async function buy() {
+  const items = [...document.querySelectorAll('#lines .row')].map((r) => ({ productId: Number(r.querySelector('select').value), quantity: Number(r.querySelector('input').value) }));
+  const body = { customerId: Number($('cCust').value), items, paymentMethod: $('cMethod').value, simulateError: $('cErr').checked, demoDelayMs: Number($('cDelay').value || 0) };
+  const r = await api('/api/compras', { method: 'POST', body: JSON.stringify(body) });
+  msg('cMsg', r.ok, r.ok ? `COMMIT ✔ Order #${r.data.orderId} total $${r.data.total} · payment ${r.data.paymentStatus} ${r.data.transactionId || ''}`
+                         : (r.status === 401 || r.status === 403) ? `ACCESS DENIED ✖ ${deniedText(r)} (the transaction was not started)`
+                         : `ROLLBACK ✖ [${r.data.code}] ${r.data.error}`);
+  await loadProducts(); snapshot();
+}
+async function snapshot() {
+  const c = await api('/api/pedidos/conteo');
+  const p = await api('/api/productos');
+  $('snap').textContent = (c.ok ? `orders=${c.data.orders}  order_item=${c.data.order_items}  payment=${c.data.payments}` : `counts: ${deniedText(c)}`) + '\n\n' +
+    p.data.map((x) => `#${String(x.product_id).padEnd(3)} stock=${String(x.stock_qty).padEnd(4)} ${x.name}`).join('\n');
+}
+
+// ---------- ORDERS ----------
+async function loadOrders() {
+  const r = await api('/api/pedidos');
+  if (!r.ok) { $('oBody').innerHTML = `<tr><td colspan="7" style="color:var(--bad)">${esc(deniedText(r))}</td></tr>`; return; }
+  $('oBody').innerHTML = r.data.map((o) => `<tr><td>${o.order_id}</td><td>${o.customer}</td><td>${o.status}</td><td>${o.total_amount}</td><td>${o.items}</td><td>${o.payment_method || ''} / ${o.payment_status || ''}</td><td>${new Date(o.created_at).toLocaleString()}</td></tr>`).join('');
+}
+
+// ---------- CIRCUIT ----------
+async function loadCircuit() {
+  const r = await api('/api/sistema/circuit'); const s = r.data;
+  $('cbState').className = 'state ' + s.state; $('cbState').textContent = s.state;
+  $('cbInfo').textContent = `consecutive failures ${s.consecutiveFailures}/${s.failureThreshold} · ${s.state === 'OPEN' ? 'HALF-OPEN in ' + Math.ceil(s.remainingOpenMs/1000) + ' s' : ''} · calls ${s.stats.calls}, rejected without contact ${s.stats.rejected}`;
+  $('cbHist').textContent = s.history.map((h) => `${h.at.substring(11,19)}  ${h.from || '-'} -> ${h.to}   (${h.reason})`).join('\n');
+  const e = await api('/api/sistema/externo/estado');
+  $('extState').textContent = `mode=${e.data.mode} · requests received=${e.data.stats ? e.data.stats.received : '?'}`;
+}
+async function probe() {
+  const r = await api('/api/sistema/circuit/probar', { method: 'POST' });
+  msg('cbMsg', r.ok, r.ok ? `Trial payment approved: ${r.data.out.transactionId}` : `[${r.data.code}] ${r.data.error}`);
+  loadCircuit();
+}
+async function cbReset() { const r = await api('/api/sistema/circuit/reset', { method: 'POST' }); if (!r.ok) msg('cbMsg', false, deniedText(r)); loadCircuit(); }
+async function extMode(mode) { const r = await api('/api/sistema/externo/modo', { method: 'POST', body: JSON.stringify({ mode }) }); if (!r.ok) msg('cbMsg', false, deniedText(r)); loadCircuit(); }
+
+// ---------- EVENTS / LOGS ----------
+async function loadEvents() {
+  const e = await api('/api/sistema/eventos');
+  if (!e.ok) { $('evList').textContent = deniedText(e); $('auList').textContent = deniedText(e); return; }
+  $('evList').textContent = e.data.map((x) => `${x.at.substring(11,19)} ${x.event}  order=${x.orderId || '-'} ${x.reason ? 'reason=' + x.reason : 'total=' + x.total}`).join('\n') || '(no events)';
+  const a = await api('/api/sistema/auditoria');
+  $('auList').textContent = a.data.map((x) => `#${x.audit_id} ${new Date(x.created_at).toLocaleTimeString()} ${x.operator.padEnd(9)} ${x.action.padEnd(16)} ${x.result.padEnd(6)} ${x.entity_id || ''}`).join('\n');
+}
+async function loadLogs() { const r = await api('/api/sistema/logs'); $('logList').textContent = r.ok ? r.data.join('\n') : deniedText(r); $('logList').scrollTop = 1e9; }
+
+// ---------- AUTHENTICATION (Google / GitHub / Auth0 / JWT) ----------
+function b64urlDecode(part) {
+  const s = part.replace(/-/g, '+').replace(/_/g, '/');
+  return decodeURIComponent(atob(s + '==='.slice((s.length + 3) % 4)).split('').map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+}
+function decodeToken(t) {
+  try { const [h, p] = t.split('.'); return { header: JSON.parse(b64urlDecode(h)), payload: JSON.parse(b64urlDecode(p)) }; }
+  catch { return null; }
+}
+const b64urlEncode = (obj) => btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function loadSession() {
+  providers = await fetch('/auth/providers').then((r) => r.json()).catch(() => ({}));
+  const r = await fetch('/auth/me');
+  me = r.ok ? await r.json() : null;
+  token = null; tokenSource = 'local';
+  if (me) await getLocalToken();
+  renderAuthBox();
+}
+async function getLocalToken(ttlSeconds) {
+  const r = await fetch('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ttlSeconds ? { ttlSeconds } : {}) });
+  if (!r.ok) { token = null; return null; }
+  token = (await r.json()).access_token; tokenSource = 'local';
+  if ($('tokSource')) $('tokSource').value = 'local';
+  return token;
+}
+async function switchTokenSource() {
+  const src = $('tokSource').value;
+  if (src === 'auth0') {
+    const r = await fetch('/auth/auth0-token');
+    if (!r.ok) { alert('Sign in with Auth0 to obtain an Auth0 access token for the API.'); $('tokSource').value = tokenSource; return; }
+    token = (await r.json()).access_token; tokenSource = 'auth0';
+  } else { await getLocalToken(); }
+  renderToken();
+}
+function renderAuthBox() {
+  if (!me) {
+    const btn = (id, label) => `<button class="prov" ${providers[id] ? '' : 'disabled title="Not configured in .env"'} onclick="location.href='/auth/${id}/login'">${label}</button>`;
+    $('authBox').innerHTML = `<span>Sign in:</span> ${btn('google', 'Google')} ${btn('github', 'GitHub')} ${btn('auth0', 'Auth0')}`;
+    return;
+  }
+  const u = me.user;
+  $('authBox').innerHTML = `${u.picture ? `<img src="${esc(u.picture)}" referrerpolicy="no-referrer" alt="">` : ''}
+    <span class="who">${esc(u.name)}<small>${esc(u.email || u.username)} · ${esc(u.provider)}</small></span>
+    <span class="role ${esc(u.role)}">${esc(u.role)}</span>
+    <button class="prov" onclick="logout()">Logout</button>`;
+}
+async function logout() {
+  const previous = token;
+  const r = await fetch('/auth/logout', { method: 'POST', headers: previous ? { Authorization: 'Bearer ' + previous } : {} }).then((x) => x.json());
+  if (previous) sessionStorage.setItem('revokedToken', previous); // kept ONLY to demonstrate rejection after logout
+  me = null; token = null;
+  if (r.redirect && /^https:\/\//.test(r.redirect)) { location.href = r.redirect; return; } // Auth0 SSO logout
+  showBanner(true, `Logged out: ${r.revokedTokens} token(s) revoked on the server, provider token revoked: ${r.providerTokenRevoked}.`);
+  renderAuthBox(); renderAuthTab(); refreshCurrent();
+}
+function showBanner(ok, text) { $('banner').innerHTML = `<div class="msg ${ok ? 'ok' : 'bad'}">${esc(text)}</div>`; setTimeout(() => { $('banner').innerHTML = ''; }, 9000); }
+function refreshCurrent() { const on = document.querySelector('#tabs button.on'); if (on) refresh(on.dataset.t); }
+
+function renderAuthTab() {
+  $('btnRevoked').disabled = !sessionStorage.getItem('revokedToken');
+  if (!me) {
+    $('profileBox').className = 'muted';
+    $('profileBox').innerHTML = 'Not signed in. Use the Google, GitHub or Auth0 buttons at the top right.';
+    $('evidence').textContent = '—';
+  } else {
+    const p = me.profile;
+    $('profileBox').className = '';
+    $('profileBox').innerHTML = `<div class="row">${p.picture ? `<img src="${esc(p.picture)}" referrerpolicy="no-referrer" style="width:64px;height:64px;border-radius:50%">` : ''}
+      <div><b style="font-size:16px">${esc(p.name)}</b><br>${esc(p.email || '(no public e-mail)')}<br>
+      <span class="muted">provider: ${esc(p.provider)} · id: ${esc(p.id)}${p.login ? ' · login: ' + esc(p.login) : ''}</span><br>
+      <span class="role ${esc(me.user.role)}">${esc(me.user.role)}</span> <span class="muted">${esc(me.user.permissions.join(', '))}</span></div></div>
+      <div class="muted">Signed in at ${esc(me.loginAt)} · session cookie (HttpOnly) expires ${esc(me.sessionExpiresAt)}</div>`;
+    $('evidence').textContent = JSON.stringify(me.evidence, null, 2);
+  }
+  renderToken();
+}
+const CLAIM_INFO = {
+  sub: 'Subject: unique id of the user', iss: 'Issuer: who created and signed the token', aud: 'Audience: API that must accept it',
+  iat: 'Issued at', exp: 'Expiration time', jti: 'Unique token id', role: 'Application role', permissions: 'Granted permissions', scope: 'OAuth scopes',
+};
+function renderToken() {
+  if (!token) {
+    $('tokRaw').textContent = me ? '—' : 'No token: sign in first.'; $('tokHeader').textContent = '—'; $('tokPayload').textContent = '—'; $('tokClaims').innerHTML = '';
+    return;
+  }
+  const [h, p, s] = token.split('.');
+  $('tokRaw').innerHTML = `<span class="h">${esc(h)}</span><span class="d">.</span><span class="p">${esc(p)}</span><span class="d">.</span><span class="s">${esc(s)}</span>`;
+  const d = decodeToken(token);
+  $('tokHeader').textContent = JSON.stringify(d.header, null, 2);
+  $('tokPayload').textContent = JSON.stringify(d.payload, null, 2);
+  const fmt = (k, v) => (['iat', 'exp', 'nbf'].includes(k) ? `${v} → ${new Date(v * 1000).toLocaleString()}` : Array.isArray(v) ? v.join(', ') : v);
+  $('tokClaims').innerHTML = Object.keys(CLAIM_INFO).filter((k) => d.payload[k] !== undefined)
+    .map((k) => `<tr><td><b>${k}</b></td><td>${esc(fmt(k, d.payload[k]))}</td><td class="muted">${CLAIM_INFO[k]}</td></tr>`).join('');
+  const left = d.payload.exp - Math.floor(Date.now() / 1000);
+  $('tokVerify').textContent = `Signature (${d.header.alg}): ${s.slice(0, 24)}…  · expires in ${left} s\nDecoding is not validation: press "Verify on server" to check signature, exp, iss and aud.`;
+}
+async function verifyOnServer() {
+  const r = await api('/api/auth/verify', {}, false);
+  $('tokVerify').textContent = `HTTP ${r.status}\n` + JSON.stringify(r.ok ? { tokenType: r.data.tokenType, checks: r.data.checks, interpretation: r.data.interpretation } : r.data, null, 2);
+}
+function copyToken() { if (token) navigator.clipboard.writeText(token).then(() => showBanner(true, 'Token copied. Use it in Postman as "Authorization: Bearer <token>".')); }
+
+const TEST_BODY = { customerId: 4, paymentMethod: 'cash_on_delivery', items: [{ productId: 6, quantity: 1 }] };
+const SCENARIO = { none: '1. Without token', valid: '2. Valid token', invalid: '3. Invalid token', modified: '4. Modified token', expired: '5. Expired token', revoked: '6. After logout' };
+async function runTest(kind) {
+  const [method, url] = $('tEndpoint').value.split(' ');
+  let t = null;
+  if (kind !== 'none' && kind !== 'revoked' && !token) { $('tResult').textContent = 'Sign in first to obtain a token.'; return; }
+  if (kind === 'valid') t = token;
+  if (kind === 'invalid') t = 'this.is-not-a.valid-jwt';
+  if (kind === 'modified') {
+    const [h, p, s] = token.split('.'); const d = decodeToken(token).payload;
+    d.role = 'ADMIN'; d.permissions = ['read:products', 'write:products', 'read:orders', 'create:orders', 'read:customers', 'read:audit', 'manage:system'];
+    t = `${h}.${b64urlEncode(d)}.${s}`; // payload changed, signature kept
+  }
+  if (kind === 'revoked') t = sessionStorage.getItem('revokedToken');
+  if (kind === 'expired') {
+    if (tokenSource !== 'local') { $('tResult').textContent = 'Switch the token source to "Local JWT" for this test.'; return; }
+    const saved = token;
+    const r = await fetch('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ttlSeconds: 5 }) });
+    t = (await r.json()).access_token;
+    for (let i = 11; i > 0; i--) { $('tResult').textContent = `Got a token valid for 5 s (+5 s tolerated clock skew). Waiting ${i} s…`; await new Promise((x) => setTimeout(x, 1000)); }
+    token = saved;
+  }
+  const headers = { 'Content-Type': 'application/json' };
+  if (t) headers.Authorization = 'Bearer ' + t;
+  const r = await fetch(url, { method, headers, body: method === 'POST' ? JSON.stringify(TEST_BODY) : undefined });
+  const body = await r.json().catch(() => ({}));
+  const www = r.headers.get('www-authenticate');
+  const shown = Array.isArray(body) ? `[array with ${body.length} records] ${JSON.stringify(body.slice(0, 2), null, 2)}` : JSON.stringify(body, null, 2);
+  $('tResult').textContent = `${method} ${url}\nAuthorization: ${t ? 'Bearer ' + t.slice(0, 40) + '…' : '(none)'}\n\nHTTP ${r.status} ${r.statusText}` +
+    (www ? `\nWWW-Authenticate: ${www}` : '') + `\n\n${shown}`;
+  $('tHistory').insertAdjacentHTML('afterbegin', `<tr><td>${new Date().toLocaleTimeString()}</td><td>${SCENARIO[kind]}</td><td>${method} ${url}</td>
+    <td class="st c${String(r.status)[0]}">${r.status}</td><td>${esc(body.code || (r.ok ? 'OK' : ''))}</td></tr>`);
+}
+
+function handleRedirectParams() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('login')) showBanner(true, `Signed in with ${q.get('login')}. Callback processed, session created and JWT issued.`);
+  if (q.get('auth_error')) showBanner(false, `Authentication failed: ${q.get('auth_error')}`);
+  if (q.get('logout')) showBanner(true, q.get('logout') === 'auth0' ? 'Logged out from the application and from the Auth0 session.' : 'Logged out.');
+  if ([...q.keys()].length) history.replaceState(null, '', '/');
+}
+
+setInterval(() => { if ($('circuit').classList.contains('on')) loadCircuit(); }, 1000);
+handleRedirectParams();
+loadSession().then(() => { loadCats(); loadMeta(); loadProducts().then(addLine); renderAuthTab(); });
+</script>
+</body>
+</html>

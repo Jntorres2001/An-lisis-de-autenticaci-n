@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.npm/
+logs/
+*.log
+.env
+app/scripts/.ultimo_pedido_durabilidad.json
+.env.*
+!.env.example
